@@ -211,12 +211,23 @@
   .stat-card .k{color:var(--muted);font-weight:700;font-size:.8rem;margin-top:2px}
   .review{max-width:600px;margin:22px auto 0;text-align:left;background:var(--panel);
     border:1px solid var(--line);border-radius:14px;padding:16px 20px}
-  .review h3{margin:0 0 10px;font-size:1rem}
+  .review h3{margin:0;font-size:1rem}
+  .review .review-sub{margin:4px 0 6px;color:var(--muted);font-weight:700;font-size:.82rem}
   .review ul{margin:0;padding:0;list-style:none}
-  .review li{padding:7px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center}
-  .review li:first-child{border-top:none}
-  .review .rname{font-family:"IBM Plex Mono",monospace;font-weight:700;word-break:break-all}
-  .review .rlv{flex:none;font-size:.75rem;font-weight:700;color:var(--muted)}
+  .review li{padding:10px 0;border-top:1px solid var(--line);display:flex;gap:14px;align-items:center}
+  .review .rthumb{
+    flex:none;width:104px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:4px 6px;color:var(--ink);
+  }
+  .review .rthumb svg{width:100%;height:auto;display:block}
+  .review .rbody{min-width:0;flex:1}
+  .review .rmeta{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+  .review .rq{font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:.78rem;color:var(--muted)}
+  .review .rlv{font-size:.75rem;font-weight:700;color:var(--muted)}
+  .review .rstatus{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--blue);color:var(--blue)}
+  .review .rstatus.mistake{border-color:var(--red);color:var(--red)}
+  .review .rstatus.unfinished{border-color:var(--muted);color:var(--muted)}
+  .review .rname{font-family:"IBM Plex Mono",monospace;font-weight:700;word-break:break-all;line-height:1.45}
   .review .perfect{font-weight:700;color:var(--blue);margin:0}
   .result-share{max-width:600px;margin:22px auto 0;background:var(--blue);border-color:var(--blue);color:#fff;
     display:flex;align-items:center;justify-content:center;gap:8px}
@@ -248,6 +259,9 @@
     .choice-group{gap:5px}
     .group-label{font-size:.68rem}
     .stat-grid{grid-template-columns:repeat(2,1fr)}
+    .review{padding:14px 14px}
+    .review li{gap:10px}
+    .review .rthumb{width:84px}
     .result-btns{grid-template-columns:1fr}
     .hud{padding:6px 0}
     .hud-row{gap:6px}
@@ -782,7 +796,7 @@ function startGame(){
   G={
     deck:deck,deckIdx:0,current:null,progress:0,
     score:0,combo:0,maxCombo:0,correct:0,asked:0,
-    taps:0,tapsRight:0,missed:[],missedSet:{},
+    taps:0,tapsRight:0,missed:[],missedSet:{},history:[],
     remaining:settings.time*1000,total:settings.time*1000,
     elapsedActive:0,questionStart:0,
     paused:false,transitioning:false,over:false,lastTick:performance.now()
@@ -806,6 +820,7 @@ function nextQuestion(){
   G.current=G.deck[G.deckIdx++];
   G.progress=0;
   G.asked++;
+  G.history.push({mol:G.current,mistake:false,completed:false});
   G.questionStart=G.elapsedActive;
   G.transitioning=false;
   var mol=G.current;
@@ -885,6 +900,7 @@ function tapToken(btn,tok){
     setTimeout(function(){btn.classList.remove("missed")},360);
     G.combo=0;
     G.remaining-=2000;
+    if(G.history.length)G.history[G.history.length-1].mistake=true;
     markMissed(mol);
     tone(150,0.18,"sawtooth",0,0.08);
     setFeedback("ちがう！ −2秒","bad");
@@ -904,6 +920,7 @@ function markMissed(mol){
 function completeQuestion(){
   var mol=G.current;
   G.transitioning=true;
+  if(G.history.length)G.history[G.history.length-1].completed=true;
   G.correct++;
   G.combo++;
   if(G.combo>G.maxCombo)G.maxCombo=G.combo;
@@ -981,13 +998,27 @@ function endGame(){
   $("st-avg").textContent=G.correct?((G.solveTotal/G.correct/1000).toFixed(1)+"秒"):"-";
   $("st-best").textContent=sessionBest;
   var review=$("review");
-  if(G.missed.length===0){
-    review.innerHTML="<h3>振り返り</h3><p class='perfect'>ミスなし。完璧な命名だった！</p>";
+  if(G.history.length===0){
+    review.innerHTML="<h3>解いた問題の答え</h3><p class='perfect'>出題された問題はなかったよ。</p>";
   }else{
-    var items=G.missed.map(function(mol){
-      return "<li><span class='rname'>"+fullName(mol)+"</span><span class='rlv'>Lv."+mol.lv+"</span></li>";
+    var mistakeCount=G.history.filter(function(h){return h.mistake}).length;
+    var items=G.history.map(function(h,i){
+      var status,cls;
+      if(!h.completed){status="時間切れ";cls=" unfinished"}
+      else if(h.mistake){status="ミスあり";cls=" mistake"}
+      else{status="正解";cls=""}
+      return "<li><div class='rthumb'>"+renderStructure(h.mol)+"</div>"+
+        "<div class='rbody'><div class='rmeta'><span class='rq'>Q"+(i+1)+"</span>"+
+        "<span class='rstatus"+cls+"'>"+status+"</span>"+
+        "<span class='rlv'>Lv."+h.mol.lv+"</span></div>"+
+        "<div class='rname'>"+fullName(h.mol)+"</div></div></li>";
     }).join("");
-    review.innerHTML="<h3>つまずいた化合物（"+G.missed.length+"）</h3><ul>"+items+"</ul>";
+    review.innerHTML="<h3>解いた問題の答え（"+G.history.length+"問）</h3>"+
+      "<p class='review-sub'>"+(mistakeCount===0?"ミスなし。完璧な命名だった！":"ミスがあったのは "+mistakeCount+"問。赤いバッジの問題を復習しよう")+"</p>"+
+      "<ul>"+items+"</ul>"+
+      "<button type='button' class='big-btn primary' id='review-retry-btn'>もう一度プレイ</button>";
+    var reviewRetry=$("review-retry-btn");
+    if(reviewRetry)reviewRetry.addEventListener("click",startGame);
   }
   $("screen-game").hidden=true;
   $("screen-result").hidden=false;
